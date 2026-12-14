@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>CET-6 Reading Review Assistant — Prototype</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>CET-6 Reading Review Assistant</h1>
+  <p>Interactive prototype: load an original sample, review vocabulary and distractors, and export a study card. All processing stays in the browser; this demo is not connected to Grok.</p>
+  <p class="banner"><strong>Grok 未接入 · 在浏览器中运行 · 不上传数据</strong><br>
+  证据 / 错项自动解读只在样例模式可用。粘贴模式下，证据和错项需手动填写，应用不会在没有原文时猜答案，也不会在没有提供答案时断言正确项。</p>
+
+  <section>
+    <h2>1. 样例模式</h2>
+    <p>使用内置原创样题（Riverside Library）。点击后跑通：筛词分组 → 证据 / 错项解读 → 复习卡导出。</p>
+    <button id="loadSample">加载原创样题并分析</button>
+  </section>
+
+  <section>
+    <h2>2. 粘贴你自己的题</h2>
+    <label>阅读原文（必填）<textarea id="passage" rows="6" placeholder="粘贴阅读原文……"></textarea></label>
+    <label>题干（必填）<input id="stem" type="text" placeholder="例如：What does the passage mainly suggest about …?"></label>
+    <label>选项 A <input id="optA" type="text"></label>
+    <label>选项 B <input id="optB" type="text"></label>
+    <label>选项 C <input id="optC" type="text"></label>
+    <label>选项 D <input id="optD" type="text"></label>
+    <label>正确答案（可选，A / B / C / D，留空则不猜）<input id="answer" type="text" maxlength="1" placeholder="C"></label>
+    <label>正确项证据引用（可选，手动填写，每行一句）<textarea id="evidence" rows="3" placeholder="例如：visits rose by 30% …"></textarea></label>
+    <label>干扰项解读（可选，手动填写）<textarea id="distractors" rows="3" placeholder="A：……；B：……；D：……"></textarea></label>
+    <p class="note">粘贴模式：筛词分组可用（词典有限，未收录词会标注“需人工补充”）；证据 / 错项自动生成不可用，因为 Grok 未接入。</p>
+    <button id="analyzePaste">分析粘贴的题目</button>
+    <p id="error" class="error" hidden></p>
+  </section>
+
+  <section>
+    <h2>3. 分析结果</h2>
+    <div id="result" tabindex="-1"><p>尚未分析。请先加载样题，或粘贴原文后点击分析。</p></div>
+    <button id="exportMd" disabled>导出复习卡 (.md)</button>
+    <button id="exportCsv" disabled>导出复习卡 (.csv)</button>
+  </section>
+
+  <section>
+    <h2>4. 哪些可用，哪些不可用</h2>
+    <ul>
+      <li>可用（样例 + 粘贴）：按题干 / A / B / C / D 分组筛词并给中文释义；复习卡导出 .md / .csv。</li>
+      <li>只在样例模式可用：预先写好的证据引用和各干扰项解读。</li>
+      <li>不可用：Grok API 自动证据定位和错项解读 —— 未接入、无密钥、无网络请求。</li>
+      <li>不做：没有原文时不猜答案；没有提供答案时不断言正确项。</li>
+    </ul>
+  </section>
+</main>
+<script src="app.js"></script>
+<script>
+let currentCard = null;
+function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function vocabHtml(list){return list.map(x=>`<span class="word">${esc(x.word)}（${esc(x.zh)}）</span>`).join(" ");}
+function render(card){
+  currentCard = card;
+  const el = document.getElementById("result");
+  const err = document.getElementById("error");
+  if(card.error){ err.hidden=false; err.textContent=card.message; el.innerHTML="<p>分析未完成。</p>"; document.getElementById("exportMd").disabled=true; document.getElementById("exportCsv").disabled=true; return; }
+  err.hidden=true;
+  el.innerHTML = `
+    <p><strong>模式：</strong>${esc(card.mode)} ｜ <strong>Grok：</strong>未接入 ｜ <strong>答案：</strong>${card.answerProvided?esc(card.answer):"未提供，未猜测"}</p>
+    <h3>原文</h3><p>${esc(card.passage)}</p>
+    <h3>题干</h3><p>${esc(card.stem)}</p>
+    <ol type="A"><li>${esc(card.options.A)}</li><li>${esc(card.options.B)}</li><li>${esc(card.options.C)}</li><li>${esc(card.options.D)}</li></ol>
+    <h3>正确项证据</h3>${card.answer?("<ul>"+card.evidence.map(q=>`<li>“${esc(q)}”</li>`).join("")+"</ul>"):"<p>未提供答案，未断言正确项。</p>"}
+    <h3>干扰项解读</h3><ul>${["A","B","C","D"].map(k=>`<li><strong>${k}.</strong> ${k===card.answer?"（正确项）":esc(card.distractors[k]||"未填写：需人工填写或待 Grok 接入后生成。")}</li>`).join("")}</ul>
+    <h3>筛词分组</h3>
+    <p><strong>题干：</strong>${vocabHtml(card.vocab.stem)}</p>
+    <p><strong>A：</strong>${vocabHtml(card.vocab.A)}</p>
+    <p><strong>B：</strong>${vocabHtml(card.vocab.B)}</p>
+    <p><strong>C：</strong>${vocabHtml(card.vocab.C)}</p>
+    <p><strong>D：</strong>${vocabHtml(card.vocab.D)}</p>`;
+  document.getElementById("exportMd").disabled=false;
+  document.getElementById("exportCsv").disabled=false;
+}
+function download(name, text, type){
+  const blob = new Blob([text], {type});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById("loadSample").onclick = ()=>{ render(window.CET6.analyzeSample()); document.getElementById("result").focus(); };
+document.getElementById("analyzePaste").onclick = ()=>{
+  const distractors = {};
+  document.getElementById("distractors").value.split(";").forEach(part=>{
+    const m = part.trim().match(/^([A-D])[:：]\s*(.+)$/);
+    if(m) distractors[m[1]] = m[2].trim();
+  });
+  render(window.CET6.buildReviewCard({
+    mode: "paste",
+    title: "CET-6 Reading Review Card (pasted)",
+    passage: document.getElementById("passage").value,
+    stem: document.getElementById("stem").value,
+    options: {A: document.getElementById("optA").value, B: document.getElementById("optB").value, C: document.getElementById("optC").value, D: document.getElementById("optD").value},
+    answer: document.getElementById("answer").value,
+    evidence: document.getElementById("evidence").value.split("\n").map(s=>s.trim()).filter(Boolean),
+    distractors,
+  }));
+};
+document.getElementById("exportMd").onclick = ()=>{ if(currentCard) download("review-card.md", window.CET6.exportMarkdown(currentCard), "text/markdown"); };
+document.getElementById("exportCsv").onclick = ()=>{ if(currentCard) download("review-card.csv", window.CET6.exportCSV(currentCard), "text/csv"); };
+</script>
+</body>
+</html>
